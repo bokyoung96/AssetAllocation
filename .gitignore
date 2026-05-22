@@ -157,6 +157,9 @@ ENV/
 env.bak/
 venv.bak/
 
+# Local agent worktrees
+.worktrees/
+
 # Spyder project settings
 .spyderproject
 .spyproject
