@@ -105,6 +105,16 @@ class FeatureBuilder:
         close = frames["close"]
         columns: dict[str, pd.Series] = {}
 
+        self.add_price(columns, close)
+        self.add_level(columns, close)
+        self.add_ohlc(columns, open_, high, low, close)
+        self.add_cross(columns, close)
+
+        feature_frame = pd.DataFrame(columns, index=close.index)
+        feature_frame.index.name = "date"
+        return feature_frame.replace([np.inf, -np.inf], np.nan)
+
+    def add_price(self, columns: dict[str, pd.Series], close: pd.DataFrame) -> None:
         for ticker in PRICE_TICKERS:
             slug = ASSETALLOCATION_TICKERS[ticker]
             price = close[ticker].astype(float)
@@ -116,6 +126,7 @@ class FeatureBuilder:
                 columns[f"{slug}_vol_{window}d"] = daily_return.rolling(window).std() * np.sqrt(252.0)
             columns[f"{slug}_drawdown_{max(self.horizons)}d"] = price / price.rolling(max(self.horizons)).max() - 1.0
 
+    def add_level(self, columns: dict[str, pd.Series], close: pd.DataFrame) -> None:
         for ticker in LEVEL_TICKERS:
             slug = ASSETALLOCATION_TICKERS[ticker]
             level = close[ticker].astype(float)
@@ -128,10 +139,19 @@ class FeatureBuilder:
                 columns[f"{slug}_chg_vol_{window}d"] = level.diff().rolling(window).std()
             columns[f"{slug}_z_{self.zscore_window}d"] = _rolling_zscore(level, self.zscore_window)
 
+    @staticmethod
+    def add_ohlc(
+        columns: dict[str, pd.Series],
+        open_: pd.DataFrame,
+        high: pd.DataFrame,
+        low: pd.DataFrame,
+        close: pd.DataFrame,
+    ) -> None:
         for ticker, slug in ASSETALLOCATION_TICKERS.items():
             columns[f"{slug}_hl_range"] = (high[ticker].astype(float) - low[ticker].astype(float)) / close[ticker].abs().replace(0.0, np.nan)
             columns[f"{slug}_oc_change"] = (close[ticker].astype(float) - open_[ticker].astype(float)) / open_[ticker].abs().replace(0.0, np.nan)
 
+    def add_cross(self, columns: dict[str, pd.Series], close: pd.DataFrame) -> None:
         bond_proxy = self._us10y_proxy_return(close)
         spx_return = close["SPX Index"].astype(float).pct_change()
         spy_return = close["SPY US Equity"].astype(float).pct_change()
@@ -161,10 +181,6 @@ class FeatureBuilder:
             ],
             axis=1,
         ).mean(axis=1)
-
-        feature_frame = pd.DataFrame(columns, index=close.index)
-        feature_frame.index.name = "date"
-        return feature_frame.replace([np.inf, -np.inf], np.nan)
 
     def build_targets(self, frames: dict[str, pd.DataFrame]) -> pd.DataFrame:
         close = frames["close"]

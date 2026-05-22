@@ -71,7 +71,6 @@ class TFTFoldForecaster:
     def fit(self, features: pd.DataFrame, target: pd.Series) -> "TFTFoldForecaster":
         torch.manual_seed(self.config.seed)
         np.random.seed(self.config.seed)
-        torch.set_num_threads(1)
         device = resolve_torch_device(self.config.device)
 
         aligned = features.join(target.rename("__target__"), how="inner").dropna(subset=["__target__"])

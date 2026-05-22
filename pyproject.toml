@@ -10,6 +10,7 @@ requires-python = ">=3.11,<3.14"
 dependencies = [
   "matplotlib>=3.8,<4",
   "numpy>=1.26,<3",
+  "openpyxl>=3.1,<4",
   "pandas>=2.2,<3",
   "pyarrow>=15,<23",
   "torch>=2.3,<3",

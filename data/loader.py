@@ -16,7 +16,7 @@ _FIELD_TO_OUTPUT = dict(OHLC_FIELDS)
 
 
 @dataclass(frozen=True, slots=True)
-class OHLCConversionResult:
+class ConvertResult:
     source_copy_path: Path
     parquet_paths: list[Path]
     rows: int
@@ -24,7 +24,7 @@ class OHLCConversionResult:
 
 
 @dataclass(slots=True)
-class BloombergOHLCExcelConverter:
+class OhlcConverter:
     source_path: Path
     output_dir: Path
     sheet_name: str | int = 0
@@ -33,8 +33,8 @@ class BloombergOHLCExcelConverter:
         self.source_path = Path(self.source_path)
         self.output_dir = Path(self.output_dir)
 
-    def convert(self) -> OHLCConversionResult:
-        frames = self.read_ohlc_frames()
+    def convert(self) -> ConvertResult:
+        frames = self.read()
         self.output_dir.mkdir(parents=True, exist_ok=True)
         source_copy_path = self._copy_source()
 
@@ -45,14 +45,14 @@ class BloombergOHLCExcelConverter:
             parquet_paths.append(path)
 
         first_frame = frames[OHLC_FIELDS[0][1]]
-        return OHLCConversionResult(
+        return ConvertResult(
             source_copy_path=source_copy_path,
             parquet_paths=parquet_paths,
             rows=len(first_frame),
             symbols=list(first_frame.columns),
         )
 
-    def read_ohlc_frames(self) -> dict[str, pd.DataFrame]:
+    def read(self) -> dict[str, pd.DataFrame]:
         raw = pd.read_excel(self.source_path, sheet_name=self.sheet_name, header=None)
         self._validate_layout(raw)
 
@@ -101,6 +101,9 @@ class BloombergOHLCExcelConverter:
             for columns_by_symbol in (frames[stem],)
         }
 
+    def read_ohlc_frames(self) -> dict[str, pd.DataFrame]:
+        return self.read()
+
     def _copy_source(self) -> Path:
         destination = self.output_dir / self.source_path.name
         if self.source_path.resolve() != destination.resolve():
@@ -125,9 +128,13 @@ class BloombergOHLCExcelConverter:
         return frame.sort_index()
 
 
-def default_converter() -> BloombergOHLCExcelConverter:
+OHLCConversionResult = ConvertResult
+BloombergOHLCExcelConverter = OhlcConverter
+
+
+def default_converter() -> OhlcConverter:
     root = Path(__file__).resolve().parent
-    return BloombergOHLCExcelConverter(
+    return OhlcConverter(
         source_path=root / "data_bb.xlsx",
         output_dir=root,
     )
