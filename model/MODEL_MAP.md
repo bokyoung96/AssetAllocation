@@ -46,6 +46,19 @@ assetallocation/backtesting report
 - Comparison policies: calendar monthly and weekly
 - Primary training device: MacBook PyTorch MPS when available, otherwise CPU
 - First-pass model posture: compact model, early stopping, no CUDA requirement
+- Runtime options: `model/tft_config.json`
+
+Run with the default config:
+
+```bash
+uv run python -m assetallocation.model.tft_runner
+```
+
+Run with an explicit config:
+
+```bash
+uv run python -m assetallocation.model.tft_runner model/tft_config.json
+```
 
 ## Backtesting Path
 

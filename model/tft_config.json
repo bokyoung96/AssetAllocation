@@ -1,0 +1,31 @@
+{
+  "target_column": "target_spy_excess_ief_fwd_20d",
+  "walk_forward": {
+    "train_window": 1260,
+    "test_window": 252,
+    "step": 252,
+    "purge_window": 20
+  },
+  "training": {
+    "lookback": 60,
+    "horizon": 20,
+    "d_model": 32,
+    "nhead": 4,
+    "n_layers": 1,
+    "d_ff": 64,
+    "dropout": 0.15,
+    "learning_rate": 0.001,
+    "weight_decay": 0.001,
+    "max_epochs": 80,
+    "batch_size": 64,
+    "validation_window": 252,
+    "min_train_sequences": 128,
+    "early_stopping_patience": 10,
+    "min_delta": 0.00001,
+    "seed": 42,
+    "device": "auto",
+    "score_scale": 10.0,
+    "rebalance_policies": ["20b", "calendar_monthly", "weekly"],
+    "show_progress": true
+  }
+}

@@ -1,9 +1,10 @@
 from pathlib import Path
+import json
 
 import numpy as np
 import pandas as pd
 
-from assetallocation.model.tft_runner import TFTAllocationRunner, TFTTrainingConfig
+from assetallocation.model.tft_runner import TFTAllocationRunner, TFTTrainingConfig, load_config
 from assetallocation.model.walkforward import WalkForwardConfig
 
 
@@ -54,3 +55,42 @@ def test_tft_runner_writes_smoke_artifacts(tmp_path: Path) -> None:
     assert result.diagnostic_path.exists()
     assert result.backtest.metrics_path.exists()
     assert pd.read_parquet(result.prediction_path).shape[0] > 0
+
+
+def test_load_config_uses_json_values_and_dataclass_defaults(tmp_path: Path) -> None:
+    path = tmp_path / "tft_config.json"
+    path.write_text(
+        json.dumps(
+            {
+                "target_column": "target_spy_excess_ief_fwd_20d",
+                "walk_forward": {
+                    "train_window": 100,
+                    "test_window": 20,
+                    "step": 10,
+                    "purge_window": 5,
+                },
+                "training": {
+                    "lookback": 15,
+                    "horizon": 5,
+                    "device": "cpu",
+                    "rebalance_policies": ["20b"],
+                    "show_progress": False,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    target_column, walk_forward, training = load_config(path)
+
+    assert target_column == "target_spy_excess_ief_fwd_20d"
+    assert walk_forward.train_window == 100
+    assert walk_forward.test_window == 20
+    assert walk_forward.step == 10
+    assert walk_forward.purge_window == 5
+    assert training.lookback == 15
+    assert training.horizon == 5
+    assert training.device == "cpu"
+    assert training.rebalance_policies == ("20b",)
+    assert training.show_progress is False
+    assert training.d_model == TFTTrainingConfig().d_model

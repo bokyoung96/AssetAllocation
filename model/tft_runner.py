@@ -1,4 +1,6 @@
-from dataclasses import asdict, dataclass
+import json
+import sys
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +19,7 @@ from .walkforward import WalkForwardConfig
 
 
 DEFAULT_TARGET = "target_spy_excess_ief_fwd_20d"
+DEFAULT_CONFIG_PATH = Path(__file__).with_name("tft_config.json")
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +54,25 @@ class TFTTrainingConfig:
     score_scale: float = 10.0
     rebalance_policies: tuple[str, ...] = ("20b", "calendar_monthly", "weekly")
     show_progress: bool = True
+
+
+def load_config(path: Path | str = DEFAULT_CONFIG_PATH) -> tuple[str, WalkForwardConfig, TFTTrainingConfig]:
+    config_path = Path(path)
+    with config_path.open("r", encoding="utf-8") as file:
+        raw = json.load(file)
+
+    target_column = str(raw.get("target_column", DEFAULT_TARGET))
+    walk_forward = WalkForwardConfig(**_known_options(WalkForwardConfig, raw.get("walk_forward", {})))
+    training_options = _known_options(TFTTrainingConfig, raw.get("training", {}))
+    if "rebalance_policies" in training_options:
+        training_options["rebalance_policies"] = tuple(training_options["rebalance_policies"])
+    training = TFTTrainingConfig(**training_options)
+    return target_column, walk_forward, training
+
+
+def _known_options(config_type, values: dict[str, object]) -> dict[str, object]:
+    names = {field.name for field in fields(config_type)}
+    return {key: value for key, value in dict(values).items() if key in names}
 
 
 @dataclass(slots=True)
@@ -421,16 +443,21 @@ def _slice_arrays(arrays: TFTSequenceArrays, rows: slice) -> TFTSequenceArrays:
     )
 
 
-def default_runner() -> TFTAllocationRunner:
+def default_runner(config_path: Path | str = DEFAULT_CONFIG_PATH) -> TFTAllocationRunner:
     root = Path(__file__).resolve().parents[1]
+    target_column, walk_forward, training = load_config(config_path)
     return TFTAllocationRunner(
         feature_dir=root / "feature",
         output_dir=root / "results" / "tft",
+        target_column=target_column,
+        walk_forward=walk_forward,
+        training=training,
     )
 
 
 def main() -> None:
-    result = default_runner().run()
+    config_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_CONFIG_PATH
+    result = default_runner(config_path).run()
     print(f"predictions={result.prediction_path}")
     print(f"weights={result.weight_path}")
     print(f"folds={result.fold_path}")
