@@ -9,9 +9,8 @@ import torch
 from torch.utils.data import DataLoader, TensorDataset
 from tqdm.auto import tqdm
 
-from assetallocation.backtesting.engine import BacktestResult, TwoAssetBacktester
-from assetallocation.backtesting.report import BacktestReportPaths, BacktestReportWriter
-
+from ..backtesting.engine import BacktestResult, TwoAssetBacktester
+from ..backtesting.report import BacktestReportPaths, BacktestReportWriter
 from .allocation import apply_rebalance_policy, score_to_two_asset_weights
 from .tft_dataset import TFTSequenceArrays, make_supervised_tft_sequences
 from .tft_model import TFTRegressionConfig, TFTRegressor, resolve_torch_device
