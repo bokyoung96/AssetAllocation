@@ -254,8 +254,7 @@ class TFTAllocationRunner:
         folds.to_parquet(fold_path, engine="pyarrow", index=False)
         diagnostics.to_parquet(diagnostic_path, engine="pyarrow", index=False)
 
-        evaluation = self._write_backtests(target_weights, daily_returns, predictions)
-        backtest = BacktestReportWriter(self.output_dir / "backtests").write("tft_20b", evaluation)
+        backtest, evaluation = self._write_backtests(target_weights, daily_returns, predictions)
         return ModelRunResult(prediction_path, weight_path, fold_path, diagnostic_path, backtest, evaluation)
 
     def _walk_forward_predict(
@@ -334,7 +333,8 @@ class TFTAllocationRunner:
         target_weights: pd.DataFrame,
         daily_returns: pd.DataFrame,
         predictions: pd.Series,
-    ) -> BacktestResult:
+    ) -> tuple[BacktestReportPaths, BacktestResult]:
+        first_backtest = None
         first_evaluation = None
         for policy in self.training.rebalance_policies:
             weights = apply_rebalance_policy(target_weights, policy=policy, interval=20)
@@ -348,12 +348,13 @@ class TFTAllocationRunner:
             evaluation.metrics["oos_start"] = predictions.index.min().date().isoformat() if len(predictions) else None
             evaluation.metrics["oos_end"] = predictions.index.max().date().isoformat() if len(predictions) else None
             evaluation.metrics["tft_params"] = asdict(self.training)
-            BacktestReportWriter(self.output_dir / "backtests").write(f"tft_{policy}", evaluation)
+            backtest = BacktestReportWriter(self.output_dir / "backtests").write(f"tft_{policy}", evaluation)
             if first_evaluation is None:
+                first_backtest = backtest
                 first_evaluation = evaluation
-        if first_evaluation is None:
+        if first_backtest is None or first_evaluation is None:
             raise ValueError("at least one rebalance policy is required")
-        return first_evaluation
+        return first_backtest, first_evaluation
 
 
 def _loader(arrays: TFTSequenceArrays, batch_size: int, *, shuffle: bool, seed: int) -> DataLoader | None:
