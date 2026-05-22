@@ -4,15 +4,12 @@ from typing import Protocol
 
 import pandas as pd
 
-from .ridge import RidgeForecaster
-
 
 @dataclass(frozen=True, slots=True)
 class WalkForwardConfig:
     train_window: int = 1260
     test_window: int = 252
     step: int = 252
-    alpha: float = 10.0
     purge_window: int = 20
 
 
@@ -98,14 +95,3 @@ def walk_forward_predict_with_model(
         folds=pd.DataFrame(fold_rows),
         diagnostics=pd.DataFrame(diagnostic_rows),
     )
-
-
-def walk_forward_predict(features: pd.DataFrame, target: pd.Series, config: WalkForwardConfig) -> pd.Series:
-    result = walk_forward_predict_with_model(
-        features=features,
-        target=target,
-        config=config,
-        model_factory=lambda: RidgeForecaster(alpha=config.alpha),
-        prediction_name="prediction",
-    )
-    return result.predictions
