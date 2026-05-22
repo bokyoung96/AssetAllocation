@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader, TensorDataset
+from tqdm.auto import tqdm
 
 from assetallocation.backtesting.engine import BacktestResult, TwoAssetBacktester
 from assetallocation.backtesting.report import BacktestReportPaths, BacktestReportWriter
@@ -49,6 +50,7 @@ class TFTTrainingConfig:
     device: str = "auto"
     score_scale: float = 10.0
     rebalance_policies: tuple[str, ...] = ("20b", "calendar_monthly", "weekly")
+    show_progress: bool = True
 
 
 @dataclass(slots=True)
@@ -129,11 +131,23 @@ class TFTFoldForecaster:
         best_loss = float("inf")
         best_epoch = 0
         stale_epochs = 0
-        for epoch in range(1, self.config.max_epochs + 1):
+        epochs = tqdm(
+            range(1, self.config.max_epochs + 1),
+            desc="tft epochs",
+            leave=False,
+            disable=not self.config.show_progress,
+        )
+        for epoch in epochs:
             self.model_.train()
             if train_loader is None:
                 raise ValueError("not enough TFT train sequences")
-            for observed, known_past, known_future, batch_y in train_loader:
+            train_batches = tqdm(
+                train_loader,
+                desc=f"train epoch {epoch}",
+                leave=False,
+                disable=not self.config.show_progress,
+            )
+            for observed, known_past, known_future, batch_y in train_batches:
                 optimizer.zero_grad(set_to_none=True)
                 prediction = self.model_(
                     observed=observed.to(device),
@@ -144,8 +158,10 @@ class TFTFoldForecaster:
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.model_.parameters(), max_norm=1.0)
                 optimizer.step()
+                train_batches.set_postfix(loss=f"{float(loss.detach().cpu()):.6f}")
 
             current_loss = _evaluate_loss(self.model_, valid_loader or train_loader, loss_fn, device)
+            epochs.set_postfix(val_loss=f"{current_loss:.6f}", best=f"{best_loss:.6f}")
             if current_loss < best_loss - self.config.min_delta:
                 best_loss = current_loss
                 best_epoch = epoch
@@ -186,7 +202,13 @@ class TFTFoldForecaster:
         values = []
         dates = arrays.target_index[positions]
         with torch.no_grad():
-            for start in range(0, len(positions), self.config.batch_size):
+            batches = range(0, len(positions), self.config.batch_size)
+            for start in tqdm(
+                batches,
+                desc="predict batches",
+                leave=False,
+                disable=not self.config.show_progress,
+            ):
                 batch_positions = positions[start : start + self.config.batch_size]
                 observed = torch.as_tensor(arrays.observed[batch_positions], device=device)
                 known_past = torch.as_tensor(arrays.known_past[batch_positions], device=device)
@@ -247,7 +269,15 @@ class TFTAllocationRunner:
         diagnostic_rows: list[dict[str, object]] = []
         start = config.train_window
         fold = 0
-        while start < len(features) - self.training.horizon:
+        total_folds = max(0, int(np.ceil((len(features) - self.training.horizon - start) / config.step)))
+        fold_iter = tqdm(
+            range(total_folds),
+            desc="walk-forward folds",
+            disable=not self.training.show_progress,
+        )
+        for _ in fold_iter:
+            if start >= len(features) - self.training.horizon:
+                break
             train_end = start - config.purge_window
             if train_end <= start - config.train_window:
                 raise ValueError("purge_window leaves no train observations")
@@ -258,6 +288,11 @@ class TFTAllocationRunner:
             context = features.iloc[context_start : test_end + self.training.horizon]
             model = TFTFoldForecaster(self.training).fit(features.iloc[train_slice], target.iloc[train_slice])
             predictions.append(model.predict_with_context(context, test_index))
+            fold_iter.set_postfix(
+                fold=fold,
+                train=str(features.index[start - config.train_window].date()),
+                test=str(features.index[start].date()),
+            )
             fold_rows.append(
                 {
                     "fold": fold,

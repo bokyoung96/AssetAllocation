@@ -42,6 +42,7 @@ def test_tft_runner_writes_smoke_artifacts(tmp_path: Path) -> None:
             min_train_sequences=8,
             device="cpu",
             rebalance_policies=("20b",),
+            show_progress=False,
         ),
     )
 
